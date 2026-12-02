@@ -5,7 +5,7 @@
 
 0-dependency low-level [Punycode](https://datatracker.ietf.org/doc/html/rfc3492) encoder/decoder without IDNA, written in TypeScript.
 
-[**Demo**](https://adraffy.github.io/punycode.js/) ⭐️
+[**Demo**](https://adraffy.github.io/punycode.js/demo/) ⭐️
 
 ```ts
 import { encodeLabel, decodeLabel } from '@adraffy/punycode';
@@ -129,4 +129,4 @@ New in 2.x: string decoders, `encodePunycode` (raw Punycode), surrogate rejectio
 * `npm run check` — [Biome](https://biomejs.dev/) lint/format check and `tsc` type check
 * `npm run fix` — apply Biome fixes
 * `npm run build` — compile [`src/`](./src/) to `dist/`
-* [Demo](./index.html) — after `npm run build`, serve the repo root with any static server
+* [`demo/`](./demo/) — after `npm run build`, serve the repo root with any static server and open `/demo/`
