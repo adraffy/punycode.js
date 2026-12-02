@@ -30,8 +30,12 @@ jobs:
         run: |
           mkdir -p _site/test
           cp -r dist demo _site/
-          cp test/demo.html _site/test/
-          printf '<!doctype html><meta charset="utf-8"><script>location.replace(`demo/${location.hash}`)</script><meta http-equiv="refresh" content="0; url=demo/">\n' > _site/index.html
+          # redirect the root and the old /test/demo.html to /demo/, keeping the #u= or #p= hash
+          redirect() {
+            printf '<!doctype html><meta charset="utf-8"><title>Punycode Coder</title><script>location.replace(`%s${location.hash}`)</script><meta http-equiv="refresh" content="0; url=%s">\n' "$2" "$2" > "$1"
+          }
+          redirect _site/index.html demo/
+          redirect _site/test/demo.html ../demo/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
