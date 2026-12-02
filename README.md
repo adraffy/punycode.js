@@ -7,12 +7,7 @@
 
 [**Demo**](https://adraffy.github.io/punycode.js/) ⭐️
 
-```sh
-npm i @adraffy/punycode
-```
-
 ```ts
-// browser: https://cdn.jsdelivr.net/npm/@adraffy/punycode@2/+esm
 import { encodeLabel, decodeLabel } from '@adraffy/punycode';
 ```
 
