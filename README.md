@@ -120,8 +120,6 @@ All functions throw on invalid input:
 | `puny_decode(x)` | `decodePunycodeCodePoints(x)`, or `decodePunycode(x)` for a string |
 | `is_surrogate(cp)` | `isSurrogate(cp)` |
 | `MIN_CP`, `MAX_CP` | removed |
-| `dist/index.cjs` | removed: use `require()` of ESM (Node.js ≥ 20.19) |
-| `dist/index.min.js` | removed: use `https://cdn.jsdelivr.net/npm/@adraffy/punycode@2/+esm` |
 
 New in 2.x: string decoders, `encodePunycode` (raw Punycode), surrogate rejection, `isHostname`, and overflow detection in the decoder.
 
