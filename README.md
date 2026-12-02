@@ -1,87 +1,122 @@
 # punycode.js
 
-0-dependancy low-level [Punycode](https://datatracker.ietf.org/doc/html/rfc3492) encoder/decoder without IDNA that works in the browser.
-
-* [`2KB`](./dist/index.min.js) **Default** — full library
+0-dependency low-level [Punycode](https://datatracker.ietf.org/doc/html/rfc3492) encoder/decoder without IDNA, written in TypeScript. Works in the browser.
 
 [**Demo**](https://adraffy.github.io/punycode.js/test/demo.html) ⭐️
 
-```Javascript
-import {puny_encoded, puny_decoded} from '@adraffy/punycode';
-// npm i @adraffy/punycode
-// browser: https://cdn.jsdelivr.net/npm/@adraffy/punycode@latest/dist/index.min.js
-
-// (string|number[]) -> string
-// input unicode string or codepoints
-// returns string, prepends "xn--" if puny
-// throws on error
-puny_encoded('💩'); // "xn--ls8h"
-puny_encoded([0x1F4A9]); // "xn--ls8h"
-
-// pure ascii does not need encoded:
-puny_encoded('abc');  // "abc"
-puny_encoded([0x61,0x62,0x63]); // "abc"
-
-// (string|TypedArray|number[]) -> number[]
-// input ascii string or bytes
-// decodes if puny ("xn--" prefix)
-// returns array of unicode codepoints
-// throws on error
-puny_decoded([0x61,0x62,0x63]); // <61 62 63>
-puny_decoded('xn--ls8h'); // <1F4A9>
+```sh
+npm i @adraffy/punycode
 ```
 
-Lower-level functions:
-```Javascript
-import {puny_encoded_bytes, puny_decode, is_surrogate} from '@adraffy/punycode';
-
-// (string|number[]) -> number[]
-// input unicode string or codepoints
-// returns array of bytes, prepends "xn--" if puny
-// throws on error
-puny_encoded_bytes("abc"); // <61 62 63>
-puny_encoded_bytes([0x1F4A9]); // <78 6E 2D 2D 6C 73 38 68>
-// note: always returns a copy
-
-// (string|TypedArray|number[]) -> number[]
-// input ascii string or bytes
-// always decodes as puny
-// throws on error
-puny_decode([0x6C,0x73,0x38,0x68]); // <1F4A9>
-puny_decode('ls8h'); // <1F4A9>
-// note: always returns a copy
-
-// number -> bool
-// return true if codepoint is surrogate
-is_surrogate(0x61); // "a" => false
-is_surrogate(0xDFFF); // true
+```ts
+// browser: https://cdn.jsdelivr.net/npm/@adraffy/punycode@2/+esm
+import { encodeLabel, decodeLabel } from '@adraffy/punycode';
 ```
 
-Use caution when converting decoded codepoints to a string:
-```Javascript
-let str0 = '💩'; 
+ESM only. On Node.js ≥ 20.19, `require('@adraffy/punycode')` also works.
+
+## Labels
+
+Most code wants the label-level functions, which handle the `xn--` prefix.
+They do **not** split on dots, so pass one label at a time.
+
+```ts
+import { encodeLabel, decodeLabel } from '@adraffy/punycode';
+
+// (string | Iterable<number>) => string
+// input: Unicode string or code points
+// output: unchanged if ASCII, otherwise "xn--" + Punycode
+encodeLabel('💩'); // "xn--ls8h"
+encodeLabel([0x1f4a9]); // "xn--ls8h"
+encodeLabel('abc'); // "abc"
+
+// (string | ArrayLike<number>) => number[]
+// input: ASCII string, bytes (eg. Uint8Array), or code points
+// output: code points, decoded if prefixed by "xn--" (any case)
+decodeLabel('xn--ls8h'); // [0x1F4A9]
+decodeLabel('abc'); // [0x61, 0x62, 0x63]
+String.fromCodePoint(...decodeLabel('xn--maana-pta')); // "mañana"
+```
+
+## Raw Punycode
+
+`encode` and `decode` are RFC 3492 Bootstring for Punycode, with no prefix handling.
+
+```ts
+import { encode, decode } from '@adraffy/punycode';
+
+encode('💩'); // "ls8h"
+encode('mañana'); // "maana-pta"
+encode('abc'); // "abc-" (basic code points are always followed by a delimiter)
+
+decode('ls8h'); // [0x1F4A9]
+decode('LS8H'); // [0x1F4A9]
+```
+
+## Hostnames
+
+`isHostname` checks [RFC 1123](https://datatracker.ietf.org/doc/html/rfc1123#section-2.1) hostname syntax: labels of 1–63 letters, digits, or hyphens, no leading or trailing hyphen, and at most 253 characters (one trailing dot allowed).
+
+```ts
+import { encodeLabel, isHostname } from '@adraffy/punycode';
+
+const name = '💩.eth'.split('.').map((label) => encodeLabel(label)).join('.'); // "xn--ls8h.eth"
+isHostname(name); // true
+isHostname('💩.eth'); // false
+```
+
+## Errors
+
+All functions throw on invalid input:
+
+- `TypeError` when the input is not a string, iterable, or array-like
+- `RangeError` for an invalid code point, non-ASCII input to a decoder, invalid Punycode, or overflow ([§6.4](https://datatracker.ietf.org/doc/html/rfc3492#section-6.4))
+
+## Surrogates
+
+Decoded values are code points, because strings cannot represent every Punycode result losslessly:
+
+```ts
+import { encodeLabel, decodeLabel, isSurrogate } from '@adraffy/punycode';
+
+const s = '💩';
 // two different encodings
-let enc0 = puny_encoded(str0); // "xn--ls8h"
-let enc1 = puny_encoded([str0.charCodeAt(0), str0.charCodeAt(1)]); // "xn--8c9by4f"
+encodeLabel(s); // "xn--ls8h"
+encodeLabel([s.charCodeAt(0), s.charCodeAt(1)]); // "xn--8c9by4f"
 // two different decodings
-let dec0 = puny_decoded(enc0); // <1F4A9>
-let dec1 = puny_decoded(enc1); // <D83D DCA9>
-// however, equal strings
-str0 === String.fromCodePoint(...dec0); // true
-str0 === String.fromCodePoint(...dec1); // true
-
-// check "roundtrip" (recommended)
-// decoded(encoded(decoded(x))) == x
-if (puny !== puny_decoded(puny_encoded(puny_decoded(puny)))) {
-	throw new Error('roundtrip mismatch');
-}
-// or, check for surrogates:
-if (decoded.some(is_surrogate)) {
-	throw new Error('contains surrogates');
-}
+decodeLabel('xn--ls8h'); // [0x1F4A9]
+decodeLabel('xn--8c9by4f'); // [0xD83D, 0xDCA9]
+// however, both produce the same string
 ```
 
-## Build
+To accept only canonical labels:
 
-* `npm run test` &mdash; run [tests](./test/)
-* `npm run build` &mdash; creates [`/dist/`](./dist/)
+```ts
+const cps = decodeLabel(label);
+// rejects strings that cannot round-trip
+if (cps.some(isSurrogate)) throw new Error('contains surrogates');
+// rejects alternate encodings, eg. "xn--LS8H" or "xn--abc-"
+if (encodeLabel(cps) !== label) throw new Error('not canonical');
+```
+
+## Migrating from 1.x
+
+| 1.x | 2.x |
+| --- | --- |
+| `puny_encoded(x)` | `encodeLabel(x)` |
+| `puny_encoded_bytes(x)` | `[...encodeLabel(x)].map((c) => c.charCodeAt(0))` |
+| `puny_decoded(x)` | `decodeLabel(x)` |
+| `puny_decode(x)` | `decode(x)` |
+| `is_surrogate(cp)` | `isSurrogate(cp)` |
+| `MIN_CP`, `MAX_CP` | removed |
+| `dist/index.cjs` | removed: use `require()` of ESM (Node.js ≥ 20.19) |
+| `dist/index.min.js` | removed: use `https://cdn.jsdelivr.net/npm/@adraffy/punycode@2/+esm` |
+
+New in 2.x: `encode` (raw Punycode), `isHostname`, and overflow detection in the decoder.
+
+## Development
+
+* `npm test` — run [tests](./test/) (requires Node.js ≥ 22.18 for TypeScript type stripping)
+* `npm run check` — [Biome](https://biomejs.dev/) lint/format check and `tsc` type check
+* `npm run fix` — apply Biome fixes
+* `npm run build` — compile [`src/`](./src/) to [`dist/`](./dist/)

@@ -1,218 +1,284 @@
-// https://datatracker.ietf.org/doc/html/rfc3492
-
-// overflow calculation:
-// https://datatracker.ietf.org/doc/html/rfc3492#section-6.4
-// max unicode = 0x10FFFF => 21 bits
-// max safe int = 53 bits (same as string length)
-// (32 - 21) => 11-bit label length => 2KB unsigned
-// (53 - 21) => 32-bit label length => 4GB unsigned
-// decision: use IEEE-754 math, ignore bounds check
-
-// Bootstring for Punycode
+/**
+ * Low-level Punycode (RFC 3492) encoder/decoder without IDNA.
+ *
+ * - {@link encode} / {@link decode} implement raw Bootstring for Punycode.
+ * - {@link encodeLabel} / {@link decodeLabel} add or strip the `xn--` ACE prefix.
+ * - {@link isHostname} checks RFC 952/1123 hostname syntax (LDH).
+ *
+ * No mapping, normalization, or label validation is applied.
+ * Unicode is represented as code points (`number[]`) so decoding is lossless,
+ * including lone surrogates that a JavaScript string cannot round-trip.
+ *
+ * @see https://datatracker.ietf.org/doc/html/rfc3492
+ * @module
+ */
+// Bootstring parameters for Punycode
 // https://datatracker.ietf.org/doc/html/rfc3492#section-5
-const BASE = 36; 
+const BASE = 36;
 const T_MIN = 1;
 const T_MAX = 26;
 const SKEW = 38;
 const DAMP = 700;
-const BIAS = 72;
-const MIN_CP = 128;
-const MAX_CP = 0x10FFFF;
-const SHIFT_BASE = BASE - T_MIN;
-const MAX_DELTA = SHIFT_BASE * T_MAX >> 1;
-const CP_HYPHEN = 0x2D;
-const CP_X = 0x78; // "x"
-const CP_N = 0x6E; // "n"
-
-// 41..5A (A-Z) =  0 to 25, respectively
-// 61..7A (a-z) =  0 to 25, respectively
-// 30..39 (0-9) = 26 to 35, respectively
-
-// An encoder SHOULD output only uppercase forms or only lowercase forms
-// => lowercase
-function cp_from_basic(x) {
-	return x < 26 ? 97 + x : 22 + x;
+const INITIAL_BIAS = 72;
+const INITIAL_N = 0x80;
+const DELIMITER = 0x2d; // "-"
+const MAX_CODE_POINT = 0x10ffff;
+const ACE_PREFIX = 'xn--';
+// 0-25 => a-z, 26-35 => 0-9
+// "An encoder SHOULD output only uppercase forms or only lowercase forms" => lowercase
+const DIGITS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+/**
+ * Encode Unicode as raw Punycode (no `xn--` prefix).
+ *
+ * Follows RFC 3492 exactly: if any basic (ASCII) code points are present,
+ * they are followed by a `-` delimiter, even when nothing else is encoded.
+ *
+ * @throws {TypeError} if input is not a string or iterable
+ * @throws {RangeError} if a code point is invalid or the encoding overflows
+ *
+ * @example
+ * encode('💩'); // "ls8h"
+ * encode('mañana'); // "maana-pta"
+ * encode('abc'); // "abc-"
+ */
+export function encode(input) {
+    return encodeCodePoints(codePointsFrom(input));
 }
-
-// A decoder MUST recognize the letters in both uppercase and lowercase
-// forms (including mixtures of both forms).
-function basic_from_cp(cp) {
-	if (cp <= 90) {
-		if (cp >= 65) { // [A-Z] => 0-25
-			return cp - 65;
-		} else if (cp >= 48 && cp <= 57) { 
-			return cp - 22; // [0-9] => 26-35
-		}
-	} else if (cp >= 97 && cp <= 122) { 
-		return cp - 97; // [a-z] => 0-25
-	}
-	throw new Error(`not alphanumeric ASCII: 0x${cp.toString(16)}`);
+/**
+ * Decode raw Punycode (no `xn--` prefix) to code points.
+ *
+ * Letters are accepted in either case.
+ *
+ * @throws {TypeError} if input is not a string or array-like
+ * @throws {RangeError} if input is not ASCII, is not valid Punycode, or overflows
+ *
+ * @example
+ * decode('ls8h'); // [0x1F4A9]
+ * String.fromCodePoint(...decode('maana-pta')); // "mañana"
+ */
+export function decode(input) {
+    return decodeCodePoints(asciiFrom(input));
 }
-
-function trim_bias(k, bias) {
-	let delta = k - bias;
-	return delta <= 0 ? T_MIN : delta >= T_MAX ? T_MAX : delta;
+/**
+ * Encode a single label: returns it unchanged if it is entirely ASCII,
+ * otherwise returns `"xn--"` followed by its Punycode.
+ *
+ * Does not split on dots: pass one label at a time.
+ *
+ * @throws {TypeError} if input is not a string or iterable
+ * @throws {RangeError} if a code point is invalid or the encoding overflows
+ *
+ * @example
+ * encodeLabel('💩'); // "xn--ls8h"
+ * encodeLabel([0x1F4A9]); // "xn--ls8h"
+ * encodeLabel('abc'); // "abc"
+ */
+export function encodeLabel(input) {
+    const cps = codePointsFrom(input);
+    if (cps.every(isBasic)) {
+        return typeof input === 'string' ? input : String.fromCharCode(...cps);
+    }
+    return ACE_PREFIX + encodeCodePoints(cps);
 }
-
-// https://datatracker.ietf.org/doc/html/rfc3492#section-6.1
-function adapt(delta, n, first) {
-	delta = Math.floor(delta / (first ? DAMP : 2));
-	delta += Math.floor(delta / n);
-	let k = 0;
-	while (delta > MAX_DELTA) {
-		delta = Math.floor(delta / SHIFT_BASE);
-		k += BASE;
-	}
-	return k + Math.floor((1 + SHIFT_BASE) * delta / (delta + SKEW));
+/**
+ * Decode a single label: if it starts with `xn--` (any case), the remainder
+ * is decoded as Punycode, otherwise its code points are returned as-is.
+ *
+ * Always returns a new array.
+ *
+ * @throws {TypeError} if input is not a string or array-like
+ * @throws {RangeError} if input is not ASCII, or is prefixed and not valid Punycode
+ *
+ * @example
+ * decodeLabel('xn--ls8h'); // [0x1F4A9]
+ * decodeLabel('abc'); // [0x61, 0x62, 0x63]
+ * decodeLabel(new TextEncoder().encode('xn--ls8h')); // [0x1F4A9]
+ */
+export function decodeLabel(input) {
+    const cps = asciiFrom(input);
+    return hasACEPrefix(cps) ? decodeCodePoints(cps.slice(ACE_PREFIX.length)) : cps;
 }
-
-function explode_cp(s) {
-	return [...s].map(x => x.codePointAt(0));
+/**
+ * Returns true if the code point is a UTF-16 surrogate (`U+D800` to `U+DFFF`).
+ *
+ * Surrogates are valid Punycode input but cannot round-trip through a
+ * JavaScript string: `[0xD83D, 0xDCA9]` and `[0x1F4A9]` encode differently
+ * yet produce the same string.
+ *
+ * @see https://www.unicode.org/versions/latest/core-spec/chapter-3/#G2630
+ */
+export function isSurrogate(cp) {
+    return cp >= 0xd800 && cp <= 0xdfff;
 }
-
-function is_uint_array(v, max) {
-	return Array.isArray(v) && v.every(x => Number.isSafeInteger(x) && x >= 0 && x <= max);
+/**
+ * Returns true if `name` is a syntactically valid DNS hostname
+ * (RFC 952, as relaxed by RFC 1123 §2.1):
+ *
+ * - every label is 1–63 ASCII letters, digits, or hyphens
+ * - no label starts or ends with a hyphen
+ * - at most 253 characters, excluding a single optional trailing dot
+ *
+ * Useful for checking the output of {@link encodeLabel} joined with dots.
+ * It does not require an alphabetic top-level label.
+ *
+ * @example
+ * isHostname('xn--ls8h.eth'); // true
+ * isHostname('💩.eth'); // false
+ * isHostname('-abc.com'); // false
+ */
+export function isHostname(name) {
+    if (typeof name !== 'string')
+        return false;
+    if (name.endsWith('.'))
+        name = name.slice(0, -1);
+    return name.length > 0 && name.length <= 253 && name.split('.').every((label) => LDH_LABEL.test(label));
 }
-
-// str|number[] -> str 
-function puny_encoded(x) {
-	if (typeof x === 'string') { 
-		let cps = explode_cp(x);
-		let enc = encode(cps);
-		return cps === enc ? x : String.fromCharCode(...enc);
-	}
-	return String.fromCharCode(...puny_encoded_bytes(x));
-}
-
-// str|number[] -> number[]
-// note: always returns a copy
-function puny_encoded_bytes(x) {
-	if (typeof x === 'string') {
-		return encode(explode_cp(x));
-	} else if (is_uint_array(x, MAX_CP)) {
-		let enc = encode(x);
-		return x == enc ? x.slice() : enc;
-	} else {
-		throw new Error(`expected Unicode`);
-	}
-}
-
+const LDH_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 // https://datatracker.ietf.org/doc/html/rfc3492#section-6.3
-// number[] -> number[]
-// does not restrict ascii [0, MIN_CP)
-// returns unchanged if not required
-function encode(cps) {
-	let ret = cps.filter(cp => cp < MIN_CP);
-	let basic = ret.length;
-	if (basic == cps.length) return cps; // puny not needed
-	ret.splice(0, 0, CP_X, CP_N, CP_HYPHEN, CP_HYPHEN);
-	if (basic) ret.push(CP_HYPHEN);
-	let cp0 = MIN_CP;
-	let bias = BIAS;
-	let delta = 0;
-	let pos = basic;
-	while (pos < cps.length) {
-		let cp1 = cps.reduce((min, cp) => cp >= cp0 && cp < min ? cp : min, MAX_CP);
-		delta += (cp1 - cp0) * (pos + 1);
-		for (let cp of cps) {
-			if (cp < cp1) {
-				delta++;
-			} else if (cp == cp1) {
-				let q = delta;
-				for (let k = BASE; ; k += BASE) {
-					let t = trim_bias(k, bias);
-					let q_t = q - t;
-					if (q_t < 0) break;
-					let base_t = BASE - t;
-					ret.push(cp_from_basic(t + (q_t % base_t)));
-					q = Math.floor(q_t / base_t);
-				}
-				ret.push(cp_from_basic(q));
-				bias = adapt(delta, pos + 1, pos == basic);
-				delta = 0;
-				pos++;
-			}
-		}
-		delta++;
-		cp0 = cp1 + 1;
-	}
-	return ret;
+function encodeCodePoints(cps) {
+    let out = '';
+    for (const cp of cps) {
+        if (isBasic(cp))
+            out += String.fromCharCode(cp);
+    }
+    const b = out.length;
+    if (b)
+        out += '-';
+    let n = INITIAL_N;
+    let delta = 0;
+    let bias = INITIAL_BIAS;
+    let h = b;
+    while (h < cps.length) {
+        let m = MAX_CODE_POINT;
+        for (const cp of cps) {
+            if (cp >= n && cp < m)
+                m = cp;
+        }
+        delta += (m - n) * (h + 1);
+        if (delta > Number.MAX_SAFE_INTEGER)
+            throw new RangeError('overflow');
+        n = m;
+        for (const cp of cps) {
+            if (cp < n) {
+                if (++delta > Number.MAX_SAFE_INTEGER)
+                    throw new RangeError('overflow');
+            }
+            else if (cp === n) {
+                let q = delta;
+                for (let k = BASE;; k += BASE) {
+                    const t = threshold(k, bias);
+                    if (q < t)
+                        break;
+                    out += DIGITS[t + ((q - t) % (BASE - t))];
+                    q = Math.floor((q - t) / (BASE - t));
+                }
+                out += DIGITS[q];
+                bias = adapt(delta, h + 1, h === b);
+                delta = 0;
+                h++;
+            }
+        }
+        delta++;
+        n++;
+    }
+    return out;
 }
-
-// check for "xn--"
-function has_label_ext(v) {
-	return v.length >= 4 
-		&& (v[0] == CP_X || v[0] == 88) // xX
-		&& (v[1] == CP_N || v[1] == 78) // nN
-		&& v[2] == CP_HYPHEN
-		&& v[3] == CP_HYPHEN;
-}
-
-function ascii_from(x) {
-	let cps;
-	if (typeof x === 'string') { // expect ascii string
-		cps = explode_cp(x);
-	} else if (ArrayBuffer.isView(x)) { // expect bytes
-		cps = Array.from(x);
-	} else {
-		cps = x;
-	}
-	if (!is_uint_array(cps, MIN_CP-1)) {
-		throw new TypeError(`expected ASCII`);	
-	}
-	return cps;
-}
-
-// string|TypedArray|number[] -> number[]
-// decodes only if "xn--" is present
-// always returns array of codepoints
-function puny_decoded(x) {
-	let cps = ascii_from(x);
-	return has_label_ext(cps) ? decode(cps.slice(4)) : cps === x ? cps.slice() : cps; 
-}
-
-// number[] -> number[]
-// expect raw puny bytes
-// returns array of codepoints
-function puny_decode(x) {
-	return decode(ascii_from(x));
-}
-
 // https://datatracker.ietf.org/doc/html/rfc3492#section-6.2
-function decode(cps) {
-	let pos = cps.lastIndexOf(CP_HYPHEN) + 1; // start or past last hyphen
-	let end = Math.max(0, pos - 1); // empty or before hyphen
-	let ret = cps.slice(0, end);
-	let i = 0;
-	let cp = MIN_CP;
-	let bias = BIAS;
-	while (pos < cps.length) {
-		let prev = i;
-		let w = 1;
-		let k = BASE;
-		while (true) {
-			let basic = basic_from_cp(cps[pos++]);
-			i += basic * w;
-			let t = trim_bias(k, bias);
-			if (basic < t) break;
-			if (pos >= cps.length) throw new Error(`invalid encoding`);
-			w *= BASE - t;
-			k += BASE;
-		}
-		let len = ret.length + 1;
-		bias = adapt(i - prev, len, prev == 0);
-		cp += Math.floor(i / len);		
-		if (cp > MAX_CP) throw new Error(`invalid encoding`);
-		i %= len;
-		ret.splice(i++, 0, cp);
-	}	
-	return ret;
+function decodeCodePoints(cps) {
+    const b = cps.lastIndexOf(DELIMITER);
+    const out = b > 0 ? cps.slice(0, b) : [];
+    let pos = b + 1;
+    let n = INITIAL_N;
+    let bias = INITIAL_BIAS;
+    let i = 0;
+    while (pos < cps.length) {
+        const prev = i;
+        for (let w = 1, k = BASE;; k += BASE) {
+            if (pos >= cps.length)
+                throw new RangeError('invalid encoding: truncated');
+            const digit = digitFrom(cps[pos++]);
+            i += digit * w;
+            // https://datatracker.ietf.org/doc/html/rfc3492#section-6.4
+            // within 2^53, all intermediate math is exact
+            if (i > Number.MAX_SAFE_INTEGER)
+                throw new RangeError('overflow');
+            const t = threshold(k, bias);
+            if (digit < t)
+                break;
+            w *= BASE - t;
+        }
+        const len = out.length + 1;
+        bias = adapt(i - prev, len, prev === 0);
+        n += Math.floor(i / len);
+        if (n > MAX_CODE_POINT)
+            throw new RangeError('invalid encoding: code point out of range');
+        i %= len;
+        out.splice(i++, 0, n);
+    }
+    return out;
 }
-
-// https://unicode.org/faq/utf_bom.html
-// https://www.unicode.org/versions/Unicode15.0.0/ch03.pdf#G2630
-function is_surrogate(cp) {
-	return cp >= 0xD800 && cp <= 0xDFFF;
+// https://datatracker.ietf.org/doc/html/rfc3492#section-6.1
+function adapt(delta, numPoints, firstTime) {
+    delta = Math.floor(delta / (firstTime ? DAMP : 2));
+    delta += Math.floor(delta / numPoints);
+    let k = 0;
+    while (delta > ((BASE - T_MIN) * T_MAX) >> 1) {
+        delta = Math.floor(delta / (BASE - T_MIN));
+        k += BASE;
+    }
+    return k + Math.floor(((BASE - T_MIN + 1) * delta) / (delta + SKEW));
 }
-
-export { MAX_CP, MIN_CP, is_surrogate, puny_decode, puny_decoded, puny_encoded, puny_encoded_bytes };
+function threshold(k, bias) {
+    return k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias;
+}
+// "A decoder MUST recognize the letters in both uppercase and lowercase forms"
+function digitFrom(cp) {
+    if (cp >= 0x61 && cp <= 0x7a)
+        return cp - 0x61; // a-z => 0-25
+    if (cp >= 0x41 && cp <= 0x5a)
+        return cp - 0x41; // A-Z => 0-25
+    if (cp >= 0x30 && cp <= 0x39)
+        return cp - 0x16; // 0-9 => 26-35
+    throw new RangeError(`invalid encoding: unexpected ${JSON.stringify(String.fromCharCode(cp))}`);
+}
+function isBasic(cp) {
+    return cp < INITIAL_N;
+}
+// "xn--" in any case
+function hasACEPrefix(cps) {
+    return String.fromCharCode(...cps.slice(0, ACE_PREFIX.length)).toLowerCase() === ACE_PREFIX;
+}
+function codePointsFrom(input) {
+    if (typeof input === 'string') {
+        return Array.from(input, (ch) => ch.codePointAt(0));
+    }
+    if (typeof input !== 'object' || input === null || !(Symbol.iterator in input)) {
+        throw new TypeError('expected string or iterable of code points');
+    }
+    const cps = Array.from(input);
+    for (const cp of cps) {
+        if (!Number.isInteger(cp) || cp < 0 || cp > MAX_CODE_POINT) {
+            throw new RangeError(`invalid code point: ${cp}`);
+        }
+    }
+    return cps;
+}
+function asciiFrom(input) {
+    let cps;
+    if (typeof input === 'string') {
+        cps = Array.from({ length: input.length }, (_, i) => input.charCodeAt(i));
+    }
+    else if (typeof input === 'object' && input !== null && typeof input.length === 'number') {
+        cps = Array.from(input);
+    }
+    else {
+        throw new TypeError('expected string or array-like of ASCII');
+    }
+    for (const cp of cps) {
+        if (!Number.isInteger(cp) || cp < 0 || !isBasic(cp)) {
+            throw new RangeError(`expected ASCII: ${cp}`);
+        }
+    }
+    return cps;
+}
+//# sourceMappingURL=index.js.map
