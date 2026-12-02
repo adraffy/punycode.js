@@ -129,4 +129,4 @@ New in 2.x: string decoders, `encodePunycode` (raw Punycode), surrogate rejectio
 * `npm run check` — [Biome](https://biomejs.dev/) lint/format check and `tsc` type check
 * `npm run fix` — apply Biome fixes
 * `npm run build` — compile [`src/`](./src/) to `dist/`
-* [`demo/`](./demo/) — after `npm run build`, serve the repo root with any static server and open `/demo/`
+* [Demo](./index.html) — after `npm run build`, serve the repo root with any static server
