@@ -7,9 +7,7 @@
 		"checkJs": true,
 		"isolatedDeclarations": false,
 		"declaration": false,
-		"paths": {
-			"@adraffy/punycode": ["../src/index.ts"]
-		}
+		"rootDirs": ["../src", "../dist"]
 	},
 	"include": ["app.js"]
 }

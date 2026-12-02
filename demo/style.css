@@ -78,10 +78,31 @@ header nav {
 }
 
 #examples {
+	display: grid;
+	gap: 8px;
+	margin-bottom: 1rem;
+}
+
+#examples .group {
+	display: grid;
+	grid-template-columns: 11rem 1fr;
+	align-items: baseline;
+	gap: 6px;
+}
+
+#examples .chips {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
-	margin-bottom: 1rem;
+}
+
+#examples h2 {
+	margin: 0;
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--muted);
 }
 
 #examples button {
@@ -298,5 +319,9 @@ footer {
 
 	td.cps {
 		min-width: 0;
+	}
+
+	#examples .group {
+		grid-template-columns: 1fr;
 	}
 }

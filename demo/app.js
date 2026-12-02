@@ -1,4 +1,4 @@
-import { decodeLabel, encodeLabel, isHostname, isSurrogate } from '@adraffy/punycode';
+import { decodeLabel, encodeLabel, isHostname, isSurrogate } from '../dist/index.js';
 
 /** @typedef {'unicode' | 'punycode'} Source */
 /** @typedef {'ok' | 'warn' | 'bad'} Level */
@@ -25,10 +25,16 @@ for (const button of document.querySelectorAll('#examples button')) {
 	if (!(button instanceof HTMLButtonElement)) continue;
 	const text = button.textContent ?? '';
 	const kind = 'punycode' in button.dataset ? 'punycode' : 'unicode';
-	if (kind === 'punycode') {
-		try {
-			button.title = String.fromCodePoint(...decodeLabel(text));
-		} catch {}
+	try {
+		button.title =
+			kind === 'punycode'
+				? String.fromCodePoint(...decodeLabel(text))
+				: unescapeText(text)
+						.split('.')
+						.map((label) => encodeLabel(label))
+						.join('.');
+	} catch (err) {
+		button.title = message(err);
 	}
 	button.addEventListener('click', () => setInput(kind, text));
 }
