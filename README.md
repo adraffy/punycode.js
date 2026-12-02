@@ -1,6 +1,9 @@
 # punycode.js
 
-0-dependency low-level [Punycode](https://datatracker.ietf.org/doc/html/rfc3492) encoder/decoder without IDNA, written in TypeScript. Works in the browser.
+[![CI](https://github.com/adraffy/punycode.js/actions/workflows/ci.yml/badge.svg)](https://github.com/adraffy/punycode.js/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@adraffy/punycode)](https://www.npmjs.com/package/@adraffy/punycode)
+
+0-dependency low-level [Punycode](https://datatracker.ietf.org/doc/html/rfc3492) encoder/decoder without IDNA, written in TypeScript.
 
 [**Demo**](https://adraffy.github.io/punycode.js/) ⭐️
 
@@ -12,8 +15,6 @@ npm i @adraffy/punycode
 // browser: https://cdn.jsdelivr.net/npm/@adraffy/punycode@2/+esm
 import { encodeLabel, decodeLabel } from '@adraffy/punycode';
 ```
-
-ESM only. On Node.js ≥ 20.19, `require('@adraffy/punycode')` also works.
 
 ## Labels
 
