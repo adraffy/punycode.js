@@ -16,9 +16,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm run build
-      - name: dist is up to date
-        run: git diff --exit-code dist
+      - run: npm run build:demo
 
   test:
     runs-on: ubuntu-latest

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="light dark">
+	<title>Punycode Coder</title>
+	<meta name="description" content="Convert between Unicode and Punycode (RFC 3492), label by label, without IDNA.">
+	<link rel="stylesheet" href="./style.css">
+	<script type="importmap">
+		{ "imports": { "@adraffy/punycode": "./punycode.js" } }
+	</script>
+	<script type="module" src="./app.js"></script>
+</head>
+<body>
+	<header>
+		<h1><a href="https://datatracker.ietf.org/doc/html/rfc3492">Punycode</a> Coder</h1>
+		<nav>
+			<a href="https://github.com/adraffy/punycode.js">GitHub</a>
+			<a href="https://www.npmjs.com/package/@adraffy/punycode">npm</a>
+		</nav>
+	</header>
+
+	<main>
+		<section id="examples" aria-label="Examples">
+			<button type="button" data-punycode>xn--w77hd</button>
+			<button type="button">💩</button>
+			<button type="button" data-punycode>xn--ls8h</button>
+			<button type="button" data-punycode>xn--u86cy764b</button>
+			<button type="button" data-punycode>xn--v86cw764b</button>
+			<button type="button" data-punycode>xn--8c9by4f</button>
+			<button type="button" data-punycode>XN--LS8H</button>
+			<button type="button" data-punycode>xn--abc-</button>
+			<button type="button">xn--💩</button>
+			<button type="button">👩🏽‍⚕️</button>
+			<button type="button">👩🏽⚕</button>
+			<button type="button">🚴‍♂️</button>
+			<button type="button">🚴♂</button>
+			<button type="button">👩‍❤️‍💋‍👨</button>
+			<button type="button">😵‍💫😵‍💫😵‍💫</button>
+			<button type="button">😵💫😵💫😵💫</button>
+			<button type="button">mañana.com</button>
+		</section>
+
+		<div id="toolbar">
+			<label><input id="split" type="checkbox" checked> Split labels on <code>.</code></label>
+			<span class="spacer"></span>
+			<button type="button" id="escape" title="Cycle between raw text, escaped non-ASCII, and fully escaped">Escape</button>
+			<button type="button" id="share" data-done="Copied!">Copy Link</button>
+		</div>
+
+		<div class="field">
+			<label for="unicode">Unicode</label>
+			<div class="input-row">
+				<input id="unicode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="💩">
+				<button type="button" class="copy" data-for="unicode" data-done="Copied!">Copy</button>
+			</div>
+		</div>
+		<div class="field">
+			<label for="punycode">Punycode</label>
+			<div class="input-row">
+				<input id="punycode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xn--ls8h">
+				<button type="button" class="copy" data-for="punycode" data-done="Copied!">Copy</button>
+			</div>
+		</div>
+
+		<p id="error" role="alert" hidden></p>
+
+		<section id="results" hidden>
+			<dl id="checks">
+				<dt>DNS <a href="https://datatracker.ietf.org/doc/html/rfc1123#section-2.1">hostname</a></dt>
+				<dd id="check-dns"></dd>
+				<dt>Browser <a href="https://url.spec.whatwg.org/#host-parsing">URL</a></dt>
+				<dd id="check-url"></dd>
+			</dl>
+			<div class="table-scroll">
+				<table>
+					<thead>
+						<tr><th>#</th><th>Code points</th><th>Punycode</th><th>Notes</th></tr>
+					</thead>
+					<tbody id="labels"></tbody>
+				</table>
+			</div>
+		</section>
+
+		<section id="help">
+			<ul>
+				<li>Type <b>Unicode</b> in the upper field to get Punycode, or <b>Punycode</b> in the lower field to get Unicode.</li>
+				<li><b>No</b> IDNA: no mapping, no normalization, and no restrictions on ASCII.</li>
+				<li>Works on a <b>single</b> label unless “Split labels” is checked.</li>
+				<li>Write <code>{1F4A9}</code> in the Unicode field to enter any code point by hex.</li>
+				<li>The page URL tracks the field you are typing in, so links are shareable.</li>
+				<li>
+					Code points are highlighted as
+					<span class="cp ascii">ASCII</span>
+					<span class="cp joiner">ZWJ</span>
+					<span class="cp variation">FE0F</span>
+					<span class="cp surrogate"><a href="https://unicode.org/faq/utf_bom.html#utf16-2">Surrogate</a></span>
+				</li>
+			</ul>
+		</section>
+	</main>
+
+	<footer>Created by <a href="https://x.com/adraffy">raffy.eth</a></footer>
+</body>
+</html>

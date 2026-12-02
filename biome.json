@@ -6,7 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["**", "!dist", "!.vscode", "!test/demo.html", "!**/*.md"]
+		"includes": ["**", "!.vscode", "!**/*.html", "!**/*.md"]
 	},
 	"formatter": {
 		"indentStyle": "tab",

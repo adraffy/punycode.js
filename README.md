@@ -2,7 +2,7 @@
 
 0-dependency low-level [Punycode](https://datatracker.ietf.org/doc/html/rfc3492) encoder/decoder without IDNA, written in TypeScript. Works in the browser.
 
-[**Demo**](https://adraffy.github.io/punycode.js/test/demo.html) ⭐️
+[**Demo**](https://adraffy.github.io/punycode.js/) ⭐️
 
 ```sh
 npm i @adraffy/punycode
@@ -119,4 +119,5 @@ New in 2.x: `encode` (raw Punycode), `isHostname`, and overflow detection in the
 * `npm test` — run [tests](./test/) (requires Node.js ≥ 22.18 for TypeScript type stripping)
 * `npm run check` — [Biome](https://biomejs.dev/) lint/format check and `tsc` type check
 * `npm run fix` — apply Biome fixes
-* `npm run build` — compile [`src/`](./src/) to [`dist/`](./dist/)
+* `npm run build` — compile [`src/`](./src/) to `dist/`
+* `npm run demo` — build and serve the [demo](./demo/) at http://localhost:8080/
