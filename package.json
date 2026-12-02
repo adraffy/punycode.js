@@ -39,7 +39,6 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
 		"build:demo": "npm run build && cp dist/index.js demo/punycode.js",
-		"demo": "npm run build:demo && node scripts/serve.ts",
 		"check": "biome check && tsc && tsc -p demo",
 		"fix": "biome check --write",
 		"test": "node --test \"test/*.test.ts\"",

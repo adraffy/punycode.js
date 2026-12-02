@@ -121,4 +121,4 @@ New in 2.x: `encode` (raw Punycode), `isHostname`, and overflow detection in the
 * `npm run check` — [Biome](https://biomejs.dev/) lint/format check and `tsc` type check
 * `npm run fix` — apply Biome fixes
 * `npm run build` — compile [`src/`](./src/) to `dist/`
-* `npm run demo` — build and serve the [demo](./demo/) at http://localhost:8080/
+* `npm run build:demo` — build the [demo](./demo/) (serve `demo/` with any static server)
