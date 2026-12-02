@@ -181,7 +181,7 @@ code.boxed {
 </div>
 <footer>Created by <a href="https://twitter.com/adraffy">raffy.eth</a></footer>
 <script type="module">
-import {puny_decoded, puny_encoded, is_surrogate} from '../dist/index.min.js';
+import {decodeLabel, encodeLabel, isSurrogate, isHostname} from '../dist/index.js';
 
 const PARAM_UNICODE = 'u';
 const PARAM_PUNYCODE = 'p';
@@ -202,7 +202,7 @@ for (let btn of document.querySelectorAll('#examples button')) {
 	if (btn.id) continue;
 	let puny = typeof btn.dataset.puny === 'string';
 	if (puny) {
-		btn.title = String.fromCodePoint(...puny_decoded(btn.innerHTML));
+		btn.title = String.fromCodePoint(...decodeLabel(btn.innerHTML));
 	}
 	btn.addEventListener('click', () => {
 		if (puny) {
@@ -305,11 +305,11 @@ function update_ux() {
 		let output_fn, explode_fn;
 		if (using_unicode) {
 			name = replace_escapes(name);
-			output_fn = puny_encoded;
+			output_fn = encodeLabel;
 			explode_fn = explode_cp;
 		} else {
-			output_fn = s => String.fromCodePoint(...puny_decoded(s));
-			explode_fn = puny_decoded;
+			output_fn = s => String.fromCodePoint(...decodeLabel(s));
+			explode_fn = decodeLabel;
 		}
 		output.value = split_labels(name).map(output_fn).join('.');
 		codepoints_div.querySelector('code').innerHTML = split_labels(name).map(s => make_exploded_html(explode_fn(s))).join('.');;
@@ -345,11 +345,11 @@ function split_labels(name) {
 }
 
 function get_hostname_state(name) {
-	return is_RFC1123(name) ? '✅' : '❌';
+	return isHostname(name) ? '✅' : '❌';
 }
 
 function get_punycode_state(uni, puny) {
-	let reverse = split_labels(uni).map(puny_encoded).join('.');
+	let reverse = split_labels(uni).map(s => encodeLabel(s)).join('.');
 	if (reverse === puny) {
 		return '✅';
 	} else if (reverse) {
@@ -372,13 +372,6 @@ function get_url_state(uni, puny) {
 	} catch (err) {
 		return `❌`;
 	}
-}
-
-function is_RFC1123(name) {
-	if (!/^[a-zA-Z0-9-.]+$/.test(name)) return false;
-	if (name.endsWith('.')) name = name.slice(0, -1);
-	if (name.length > 253) return false;
-	return name.split('.').every(s => !s.startsWith('-') && !s.endsWith('-') && s.length < 64);
 }
 
 function apply_escapes(s, forced) {
@@ -409,7 +402,7 @@ function make_exploded_html(cps) {
 	return cps.map(cp => {
 		let rep = hex_cp(cp);
 		let cls;
-		if (is_surrogate(cp)) {
+		if (isSurrogate(cp)) {
 			cls = 'surrogate';
 		} else if (cp === 0x200C || cp === 0x200D) {
 			cls = 'zwj';
