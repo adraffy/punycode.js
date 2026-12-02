@@ -41,17 +41,17 @@ String.fromCodePoint(...decodeLabel('xn--maana-pta')); // "mañana"
 
 ## Raw Punycode
 
-`encode` and `decode` are RFC 3492 Bootstring for Punycode, with no prefix handling.
+`encodePunycode` and `decodePunycode` are RFC 3492 Bootstring for Punycode, with no prefix handling.
 
 ```ts
-import { encode, decode } from '@adraffy/punycode';
+import { encodePunycode, decodePunycode } from '@adraffy/punycode';
 
-encode('💩'); // "ls8h"
-encode('mañana'); // "maana-pta"
-encode('abc'); // "abc-" (basic code points are always followed by a delimiter)
+encodePunycode('💩'); // "ls8h"
+encodePunycode('mañana'); // "maana-pta"
+encodePunycode('abc'); // "abc-" (basic code points are always followed by a delimiter)
 
-decode('ls8h'); // [0x1F4A9]
-decode('LS8H'); // [0x1F4A9]
+decodePunycode('ls8h'); // [0x1F4A9]
+decodePunycode('LS8H'); // [0x1F4A9]
 ```
 
 ## Hostnames
@@ -107,13 +107,13 @@ if (encodeLabel(cps) !== label) throw new Error('not canonical');
 | `puny_encoded(x)` | `encodeLabel(x)` |
 | `puny_encoded_bytes(x)` | `[...encodeLabel(x)].map((c) => c.charCodeAt(0))` |
 | `puny_decoded(x)` | `decodeLabel(x)` |
-| `puny_decode(x)` | `decode(x)` |
+| `puny_decode(x)` | `decodePunycode(x)` |
 | `is_surrogate(cp)` | `isSurrogate(cp)` |
 | `MIN_CP`, `MAX_CP` | removed |
 | `dist/index.cjs` | removed: use `require()` of ESM (Node.js ≥ 20.19) |
 | `dist/index.min.js` | removed: use `https://cdn.jsdelivr.net/npm/@adraffy/punycode@2/+esm` |
 
-New in 2.x: `encode` (raw Punycode), `isHostname`, and overflow detection in the decoder.
+New in 2.x: `encodePunycode` (raw Punycode), `isHostname`, and overflow detection in the decoder.
 
 ## Development
 

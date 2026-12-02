@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decode, decodeLabel, encode, encodeLabel, isSurrogate } from '../src/index.ts';
+import { decodeLabel, decodePunycode, encodeLabel, encodePunycode, isSurrogate } from '../src/index.ts';
 
 const MAX_CODE_POINT = 0x10ffff;
 
@@ -8,7 +8,7 @@ function check(cps: number[]) {
 	const label = encodeLabel(cps);
 	assert.equal(encodeLabel(String.fromCodePoint(...cps)), label);
 	assert.deepEqual(decodeLabel(label), cps);
-	assert.deepEqual(decode(encode(cps)), cps);
+	assert.deepEqual(decodePunycode(encodePunycode(cps)), cps);
 }
 
 function randomCodePoint(): number {
@@ -38,7 +38,7 @@ for (const [name, fn] of [
 		for (let cp = 0; cp <= MAX_CODE_POINT; cp++) {
 			const cps = fn(cp);
 			assert.deepEqual(decodeLabel(encodeLabel(cps)), cps);
-			assert.deepEqual(decode(encode(cps)), cps);
+			assert.deepEqual(decodePunycode(encodePunycode(cps)), cps);
 		}
 	});
 }

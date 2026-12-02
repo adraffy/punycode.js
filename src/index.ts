@@ -1,7 +1,7 @@
 /**
  * Low-level Punycode (RFC 3492) encoder/decoder without IDNA.
  *
- * - {@link encode} / {@link decode} implement raw Bootstring for Punycode.
+ * - {@link encodePunycode} / {@link decodePunycode} implement raw Bootstring for Punycode.
  * - {@link encodeLabel} / {@link decodeLabel} add or strip the `xn--` ACE prefix.
  * - {@link isHostname} checks RFC 952/1123 hostname syntax (LDH).
  *
@@ -47,11 +47,11 @@ export type ASCIIInput = string | ArrayLike<number>;
  * @throws {RangeError} if a code point is invalid or the encoding overflows
  *
  * @example
- * encode('💩'); // "ls8h"
- * encode('mañana'); // "maana-pta"
- * encode('abc'); // "abc-"
+ * encodePunycode('💩'); // "ls8h"
+ * encodePunycode('mañana'); // "maana-pta"
+ * encodePunycode('abc'); // "abc-"
  */
-export function encode(input: UnicodeInput): string {
+export function encodePunycode(input: UnicodeInput): string {
 	return encodeCodePoints(codePointsFrom(input));
 }
 
@@ -64,10 +64,10 @@ export function encode(input: UnicodeInput): string {
  * @throws {RangeError} if input is not ASCII, is not valid Punycode, or overflows
  *
  * @example
- * decode('ls8h'); // [0x1F4A9]
- * String.fromCodePoint(...decode('maana-pta')); // "mañana"
+ * decodePunycode('ls8h'); // [0x1F4A9]
+ * String.fromCodePoint(...decodePunycode('maana-pta')); // "mañana"
  */
-export function decode(input: ASCIIInput): number[] {
+export function decodePunycode(input: ASCIIInput): number[] {
 	return decodeCodePoints(asciiFrom(input));
 }
 

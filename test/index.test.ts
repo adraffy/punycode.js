@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { decode, decodeLabel, encode, encodeLabel, isHostname, isSurrogate } from '../src/index.ts';
+import { decodeLabel, decodePunycode, encodeLabel, encodePunycode, isHostname, isSurrogate } from '../src/index.ts';
 import { RFC3492_VECTORS } from './vectors.ts';
 
 const cpsOf = (s: string) => Array.from(s, (ch) => ch.codePointAt(0) as number);
@@ -17,73 +17,73 @@ describe('RFC 3492 §7.1 vectors', () => {
 			const expected = lowercaseDigits(encoded);
 			assert.equal(encodeLabel(decoded), expected);
 			assert.equal(encodeLabel(cpsOf(decoded)), expected);
-			assert.equal(encode(decoded), expected.slice(4));
+			assert.equal(encodePunycode(decoded), expected.slice(4));
 			assert.deepEqual(decodeLabel(encoded), cpsOf(decoded));
 			assert.deepEqual(decodeLabel(expected), cpsOf(decoded));
-			assert.deepEqual(decode(encoded.slice(4)), cpsOf(decoded));
+			assert.deepEqual(decodePunycode(encoded.slice(4)), cpsOf(decoded));
 		});
 	}
 	test('(S) -> $1.00 <-', () => {
-		assert.equal(encode('-> $1.00 <-'), '-> $1.00 <--');
-		assert.deepEqual(decode('-> $1.00 <--'), cpsOf('-> $1.00 <-'));
+		assert.equal(encodePunycode('-> $1.00 <-'), '-> $1.00 <--');
+		assert.deepEqual(decodePunycode('-> $1.00 <--'), cpsOf('-> $1.00 <-'));
 	});
 });
 
-describe('encode', () => {
+describe('encodePunycode', () => {
 	test('basic code points get a trailing delimiter', () => {
-		assert.equal(encode('abc'), 'abc-');
-		assert.equal(encode(''), '');
-		assert.equal(encode('💩'), 'ls8h');
+		assert.equal(encodePunycode('abc'), 'abc-');
+		assert.equal(encodePunycode(''), '');
+		assert.equal(encodePunycode('💩'), 'ls8h');
 	});
 	test('accepts any iterable', () => {
-		assert.equal(encode(new Uint32Array([0x1f4a9])), 'ls8h');
-		assert.equal(encode(new Set([0x1f4a9])), 'ls8h');
+		assert.equal(encodePunycode(new Uint32Array([0x1f4a9])), 'ls8h');
+		assert.equal(encodePunycode(new Set([0x1f4a9])), 'ls8h');
 	});
 	test('surrogates are encoded as distinct code points', () => {
-		assert.equal(encode([0xd83d, 0xdca9]), '8c9by4f');
-		assert.equal(encode('\u{D83D}'), '8c9b');
+		assert.equal(encodePunycode([0xd83d, 0xdca9]), '8c9by4f');
+		assert.equal(encodePunycode('\u{D83D}'), '8c9b');
 	});
 	test('rejects invalid input', () => {
-		assert.throws(() => encode([-1]), RangeError);
-		assert.throws(() => encode([0x110000]), RangeError);
-		assert.throws(() => encode([1.5]), RangeError);
-		assert.throws(() => encode(['a' as unknown as number]), RangeError);
-		assert.throws(() => encode(123 as unknown as string), TypeError);
-		assert.throws(() => encode(null as unknown as string), TypeError);
-		assert.throws(() => encode({} as unknown as string), TypeError);
+		assert.throws(() => encodePunycode([-1]), RangeError);
+		assert.throws(() => encodePunycode([0x110000]), RangeError);
+		assert.throws(() => encodePunycode([1.5]), RangeError);
+		assert.throws(() => encodePunycode(['a' as unknown as number]), RangeError);
+		assert.throws(() => encodePunycode(123 as unknown as string), TypeError);
+		assert.throws(() => encodePunycode(null as unknown as string), TypeError);
+		assert.throws(() => encodePunycode({} as unknown as string), TypeError);
 	});
 });
 
-describe('decode', () => {
+describe('decodePunycode', () => {
 	test('basics', () => {
-		assert.deepEqual(decode('ls8h'), [0x1f4a9]);
-		assert.deepEqual(decode('LS8H'), [0x1f4a9]);
-		assert.deepEqual(decode(new Uint8Array([0x6c, 0x73, 0x38, 0x68])), [0x1f4a9]);
-		assert.deepEqual(decode('abc-'), cpsOf('abc'));
-		assert.deepEqual(decode(''), []);
-		assert.deepEqual(decode('-'), []);
+		assert.deepEqual(decodePunycode('ls8h'), [0x1f4a9]);
+		assert.deepEqual(decodePunycode('LS8H'), [0x1f4a9]);
+		assert.deepEqual(decodePunycode(new Uint8Array([0x6c, 0x73, 0x38, 0x68])), [0x1f4a9]);
+		assert.deepEqual(decodePunycode('abc-'), cpsOf('abc'));
+		assert.deepEqual(decodePunycode(''), []);
+		assert.deepEqual(decodePunycode('-'), []);
 	});
 	test('rejects non-ASCII', () => {
-		assert.throws(() => decode('ñ'), RangeError);
-		assert.throws(() => decode([0x80]), RangeError);
-		assert.throws(() => decode([-1]), RangeError);
-		assert.throws(() => decode(123 as unknown as string), TypeError);
+		assert.throws(() => decodePunycode('ñ'), RangeError);
+		assert.throws(() => decodePunycode([0x80]), RangeError);
+		assert.throws(() => decodePunycode([-1]), RangeError);
+		assert.throws(() => decodePunycode(123 as unknown as string), TypeError);
 	});
 	test('rejects invalid digits', () => {
-		assert.throws(() => decode('ls_h'), /invalid encoding/);
-		assert.throws(() => decode('a-b-c!'), /invalid encoding/);
+		assert.throws(() => decodePunycode('ls_h'), /invalid encoding/);
+		assert.throws(() => decodePunycode('a-b-c!'), /invalid encoding/);
 	});
 	test('rejects truncated input', () => {
-		assert.throws(() => decode('9'), /truncated/);
-		assert.throws(() => decode('a99'), /truncated/);
+		assert.throws(() => decodePunycode('9'), /truncated/);
+		assert.throws(() => decodePunycode('a99'), /truncated/);
 	});
 	test('rejects code points above U+10FFFF', () => {
-		assert.throws(() => decode('99999999a'), RangeError);
+		assert.throws(() => decodePunycode('99999999a'), RangeError);
 	});
 	// v1 returned [NaN] for the second case
 	test('rejects overflow (RFC 3492 §6.4)', () => {
-		assert.throws(() => decode(`${'9'.repeat(20)}a`), /overflow/);
-		assert.throws(() => decode(`${'9'.repeat(400)}a`), /overflow/);
+		assert.throws(() => decodePunycode(`${'9'.repeat(20)}a`), /overflow/);
+		assert.throws(() => decodePunycode(`${'9'.repeat(400)}a`), /overflow/);
 	});
 });
 
