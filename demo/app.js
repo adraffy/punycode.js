@@ -1,4 +1,4 @@
-import { decodeLabel, encodeLabel, isHostname, isSurrogate } from '../dist/index.js';
+import { decodeLabelCodePoints, encodeLabel, isHostname, isSurrogate } from '../dist/index.js';
 
 /** @typedef {'unicode' | 'punycode'} Source */
 /** @typedef {'ok' | 'warn' | 'bad'} Level */
@@ -28,7 +28,7 @@ for (const button of document.querySelectorAll('#examples button')) {
 	try {
 		button.title =
 			kind === 'punycode'
-				? String.fromCodePoint(...decodeLabel(text))
+				? String.fromCodePoint(...decodeLabelCodePoints(text))
 				: unescapeText(text)
 						.split('.')
 						.map((label) => encodeLabel(label))
@@ -169,7 +169,7 @@ function update() {
  */
 function fromUnicode(label) {
 	const cps = Array.from(label, (ch) => ch.codePointAt(0) ?? 0);
-	const punycode = encodeLabel(cps);
+	const punycode = encodeLabel(cps, true);
 	/** @type {Note[]} */
 	const notes = [];
 	if (cps.some(isSurrogate)) {
@@ -185,19 +185,25 @@ function fromUnicode(label) {
 function fromPunycode(label) {
 	let cps;
 	try {
-		cps = decodeLabel(label);
+		cps = decodeLabelCodePoints(label);
 	} catch (err) {
 		return { cps: [], punycode: label, notes: [{ level: 'bad', text: message(err) }], failed: true };
 	}
 	/** @type {Note[]} */
 	const notes = [];
-	const canonical = encodeLabel(cps);
+	const canonical = encodeLabel(cps, true);
 	if (canonical !== label) {
 		notes.push({ level: 'warn', text: `Not canonical, expected ${canonical}` });
 	}
 	if (cps.some(isSurrogate)) {
-		const asString = encodeLabel(String.fromCodePoint(...cps));
-		notes.push({ level: 'warn', text: `Contains surrogates: as a string, this is ${asString}` });
+		const asString = encodeLabel(String.fromCodePoint(...cps), true);
+		notes.push({
+			level: 'warn',
+			text:
+				asString === canonical
+					? 'Contains an unpaired surrogate: not valid as a string'
+					: `Contains surrogates: as a string, this is ${asString}`,
+		});
 	}
 	return { cps, punycode: label, notes, failed: false };
 }

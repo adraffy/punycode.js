@@ -6,8 +6,11 @@
  * - {@link isHostname} checks RFC 952/1123 hostname syntax (LDH).
  *
  * No mapping, normalization, or label validation is applied.
- * Unicode is represented as code points (`number[]`) so decoding is lossless,
- * including lone surrogates that a JavaScript string cannot round-trip.
+ *
+ * Decoders return strings, and throw if the result contains a surrogate,
+ * since a string cannot represent those losslessly. The `CodePoints`
+ * variants return the raw code points instead and never reject surrogates.
+ * Encoders also reject surrogates, unless `allowSurrogates` is passed.
  *
  * @see https://datatracker.ietf.org/doc/html/rfc3492
  * @module
@@ -43,31 +46,51 @@ export type ASCIIInput = string | ArrayLike<number>;
  * Follows RFC 3492 exactly: if any basic (ASCII) code points are present,
  * they are followed by a `-` delimiter, even when nothing else is encoded.
  *
+ * @param allowSurrogates - encode surrogates instead of throwing. Default: `false`.
+ * A surrogate usually means a string was cut through an emoji, and the
+ * result cannot be decoded by {@link decodeLabel} or {@link decodePunycode}.
  * @throws {TypeError} if input is not a string or iterable
- * @throws {RangeError} if a code point is invalid or the encoding overflows
+ * @throws {RangeError} if a code point is invalid, is a surrogate (unless allowed), or the encoding overflows
  *
  * @example
  * encodePunycode('💩'); // "ls8h"
  * encodePunycode('mañana'); // "maana-pta"
  * encodePunycode('abc'); // "abc-"
  */
-export function encodePunycode(input: UnicodeInput): string {
-	return encodeCodePoints(codePointsFrom(input));
+export function encodePunycode(input: UnicodeInput, allowSurrogates = false): string {
+	return encodeCodePoints(codePointsFrom(input, allowSurrogates));
+}
+
+/**
+ * Decode raw Punycode (no `xn--` prefix) to a string.
+ *
+ * Letters are accepted in either case.
+ *
+ * @throws {TypeError} if input is not a string or array-like
+ * @throws {RangeError} if input is not ASCII, is not valid Punycode, overflows,
+ * or decodes to a surrogate (use {@link decodePunycodeCodePoints} to inspect those)
+ *
+ * @example
+ * decodePunycode('ls8h'); // "💩"
+ * decodePunycode('maana-pta'); // "mañana"
+ */
+export function decodePunycode(input: ASCIIInput): string {
+	return stringFrom(decodePunycodeCodePoints(input));
 }
 
 /**
  * Decode raw Punycode (no `xn--` prefix) to code points.
  *
- * Letters are accepted in either case.
+ * Lossless: surrogates are returned as-is.
  *
  * @throws {TypeError} if input is not a string or array-like
  * @throws {RangeError} if input is not ASCII, is not valid Punycode, or overflows
  *
  * @example
- * decodePunycode('ls8h'); // [0x1F4A9]
- * String.fromCodePoint(...decodePunycode('maana-pta')); // "mañana"
+ * decodePunycodeCodePoints('ls8h'); // [0x1F4A9]
+ * decodePunycodeCodePoints('8c9by4f'); // [0xD83D, 0xDCA9]
  */
-export function decodePunycode(input: ASCIIInput): number[] {
+export function decodePunycodeCodePoints(input: ASCIIInput): number[] {
 	return decodeCodePoints(asciiFrom(input));
 }
 
@@ -77,37 +100,64 @@ export function decodePunycode(input: ASCIIInput): number[] {
  *
  * Does not split on dots: pass one label at a time.
  *
+ * @param allowSurrogates - encode surrogates instead of throwing. Default: `false`.
+ * A surrogate usually means a string was cut through an emoji, and the
+ * result cannot be decoded by {@link decodeLabel} or {@link decodePunycode}.
  * @throws {TypeError} if input is not a string or iterable
- * @throws {RangeError} if a code point is invalid or the encoding overflows
+ * @throws {RangeError} if a code point is invalid, is a surrogate (unless allowed), or the encoding overflows
  *
  * @example
  * encodeLabel('💩'); // "xn--ls8h"
  * encodeLabel([0x1F4A9]); // "xn--ls8h"
  * encodeLabel('abc'); // "abc"
+ * encodeLabel('💩'.slice(0, 1)); // throws RangeError: surrogate: U+D83D
+ * encodeLabel('💩'.slice(0, 1), true); // "xn--8c9b"
  */
-export function encodeLabel(input: UnicodeInput): string {
-	const cps = codePointsFrom(input);
+export function encodeLabel(input: UnicodeInput, allowSurrogates = false): string {
+	const cps = codePointsFrom(input, allowSurrogates);
 	if (cps.every(isBasic)) {
-		return typeof input === 'string' ? input : String.fromCharCode(...cps);
+		return typeof input === 'string' ? input : asciiString(cps);
 	}
 	return ACE_PREFIX + encodeCodePoints(cps);
 }
 
 /**
- * Decode a single label: if it starts with `xn--` (any case), the remainder
- * is decoded as Punycode, otherwise its code points are returned as-is.
+ * Decode a single label to a string: if it starts with `xn--` (any case),
+ * the remainder is decoded as Punycode, otherwise it is returned as-is.
  *
- * Always returns a new array.
+ * @throws {TypeError} if input is not a string or array-like
+ * @throws {RangeError} if input is not ASCII, is prefixed and not valid Punycode,
+ * or decodes to a surrogate (use {@link decodeLabelCodePoints} to inspect those)
+ *
+ * @example
+ * decodeLabel('xn--ls8h'); // "💩"
+ * decodeLabel('abc'); // "abc"
+ * decodeLabel(new TextEncoder().encode('xn--ls8h')); // "💩"
+ * decodeLabel('xn--8c9by4f'); // throws: [0xD83D, 0xDCA9] would collapse to "💩"
+ */
+export function decodeLabel(input: ASCIIInput): string {
+	if (typeof input === 'string' && input.slice(0, ACE_PREFIX.length).toLowerCase() !== ACE_PREFIX) {
+		asciiFrom(input); // validate
+		return input;
+	}
+	return stringFrom(decodeLabelCodePoints(input));
+}
+
+/**
+ * Decode a single label to code points: if it starts with `xn--` (any case),
+ * the remainder is decoded as Punycode, otherwise its code points are returned as-is.
+ *
+ * Lossless: surrogates are returned as-is. Always returns a new array.
  *
  * @throws {TypeError} if input is not a string or array-like
  * @throws {RangeError} if input is not ASCII, or is prefixed and not valid Punycode
  *
  * @example
- * decodeLabel('xn--ls8h'); // [0x1F4A9]
- * decodeLabel('abc'); // [0x61, 0x62, 0x63]
- * decodeLabel(new TextEncoder().encode('xn--ls8h')); // [0x1F4A9]
+ * decodeLabelCodePoints('xn--ls8h'); // [0x1F4A9]
+ * decodeLabelCodePoints('xn--8c9by4f'); // [0xD83D, 0xDCA9]
+ * decodeLabelCodePoints('abc'); // [0x61, 0x62, 0x63]
  */
-export function decodeLabel(input: ASCIIInput): number[] {
+export function decodeLabelCodePoints(input: ASCIIInput): number[] {
 	const cps = asciiFrom(input);
 	return hasACEPrefix(cps) ? decodeCodePoints(cps.slice(ACE_PREFIX.length)) : cps;
 }
@@ -115,9 +165,9 @@ export function decodeLabel(input: ASCIIInput): number[] {
 /**
  * Returns true if the code point is a UTF-16 surrogate (`U+D800` to `U+DFFF`).
  *
- * Surrogates are valid Punycode input but cannot round-trip through a
- * JavaScript string: `[0xD83D, 0xDCA9]` and `[0x1F4A9]` encode differently
- * yet produce the same string.
+ * Surrogates are not Unicode characters, but Punycode can encode them.
+ * They cannot round-trip through a JavaScript string: `[0xD83D, 0xDCA9]`
+ * and `[0x1F4A9]` encode differently yet produce the same string.
  *
  * @see https://www.unicode.org/versions/latest/core-spec/chapter-3/#G2630
  */
@@ -256,20 +306,42 @@ function hasACEPrefix(cps: readonly number[]): boolean {
 	return String.fromCharCode(...cps.slice(0, ACE_PREFIX.length)).toLowerCase() === ACE_PREFIX;
 }
 
-function codePointsFrom(input: UnicodeInput): number[] {
+function codePointsFrom(input: UnicodeInput, allowSurrogates: boolean): number[] {
+	let cps: number[];
 	if (typeof input === 'string') {
-		return Array.from(input, (ch) => ch.codePointAt(0) as number);
-	}
-	if (typeof input !== 'object' || input === null || !(Symbol.iterator in input)) {
+		cps = Array.from(input, (ch) => ch.codePointAt(0) as number);
+	} else if (typeof input === 'object' && input !== null && Symbol.iterator in input) {
+		cps = Array.from(input);
+		for (const cp of cps) {
+			if (!Number.isInteger(cp) || cp < 0 || cp > MAX_CODE_POINT) {
+				throw new RangeError(`invalid code point: ${cp}`);
+			}
+		}
+	} else {
 		throw new TypeError('expected string or iterable of code points');
 	}
-	const cps = Array.from(input);
-	for (const cp of cps) {
-		if (!Number.isInteger(cp) || cp < 0 || cp > MAX_CODE_POINT) {
-			throw new RangeError(`invalid code point: ${cp}`);
-		}
-	}
+	if (!allowSurrogates) assertNoSurrogate(cps);
 	return cps;
+}
+
+function stringFrom(cps: readonly number[]): string {
+	assertNoSurrogate(cps);
+	let s = '';
+	for (const cp of cps) s += String.fromCodePoint(cp);
+	return s;
+}
+
+function asciiString(cps: readonly number[]): string {
+	let s = '';
+	for (const cp of cps) s += String.fromCharCode(cp);
+	return s;
+}
+
+function assertNoSurrogate(cps: readonly number[]): void {
+	const cp = cps.find(isSurrogate);
+	if (cp !== undefined) {
+		throw new RangeError(`surrogate: U+${cp.toString(16).toUpperCase()}`);
+	}
 }
 
 function asciiFrom(input: ASCIIInput): number[] {

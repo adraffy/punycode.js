@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { decodeLabel, decodePunycode, encodeLabel, encodePunycode, isHostname, isSurrogate } from '../src/index.ts';
+import {
+	decodeLabel,
+	decodeLabelCodePoints,
+	decodePunycode,
+	decodePunycodeCodePoints,
+	encodeLabel,
+	encodePunycode,
+	isHostname,
+	isSurrogate,
+} from '../src/index.ts';
 import { RFC3492_VECTORS } from './vectors.ts';
 
 const cpsOf = (s: string) => Array.from(s, (ch) => ch.codePointAt(0) as number);
@@ -18,14 +27,16 @@ describe('RFC 3492 §7.1 vectors', () => {
 			assert.equal(encodeLabel(decoded), expected);
 			assert.equal(encodeLabel(cpsOf(decoded)), expected);
 			assert.equal(encodePunycode(decoded), expected.slice(4));
-			assert.deepEqual(decodeLabel(encoded), cpsOf(decoded));
-			assert.deepEqual(decodeLabel(expected), cpsOf(decoded));
-			assert.deepEqual(decodePunycode(encoded.slice(4)), cpsOf(decoded));
+			assert.equal(decodeLabel(encoded), decoded);
+			assert.equal(decodeLabel(expected), decoded);
+			assert.deepEqual(decodeLabelCodePoints(encoded), cpsOf(decoded));
+			assert.equal(decodePunycode(encoded.slice(4)), decoded);
+			assert.deepEqual(decodePunycodeCodePoints(encoded.slice(4)), cpsOf(decoded));
 		});
 	}
 	test('(S) -> $1.00 <-', () => {
 		assert.equal(encodePunycode('-> $1.00 <-'), '-> $1.00 <--');
-		assert.deepEqual(decodePunycode('-> $1.00 <--'), cpsOf('-> $1.00 <-'));
+		assert.equal(decodePunycode('-> $1.00 <--'), '-> $1.00 <-');
 	});
 });
 
@@ -39,9 +50,14 @@ describe('encodePunycode', () => {
 		assert.equal(encodePunycode(new Uint32Array([0x1f4a9])), 'ls8h');
 		assert.equal(encodePunycode(new Set([0x1f4a9])), 'ls8h');
 	});
-	test('surrogates are encoded as distinct code points', () => {
-		assert.equal(encodePunycode([0xd83d, 0xdca9]), '8c9by4f');
-		assert.equal(encodePunycode('\u{D83D}'), '8c9b');
+	test('rejects surrogates by default', () => {
+		assert.throws(() => encodePunycode('\u{D83D}'), /surrogate: U\+D83D/);
+		assert.throws(() => encodePunycode([0xd83d, 0xdca9]), RangeError);
+	});
+	test('allowSurrogates encodes them as distinct code points', () => {
+		assert.equal(encodePunycode([0xd83d, 0xdca9], true), '8c9by4f');
+		assert.equal(encodePunycode('\u{D83D}', true), '8c9b');
+		assert.equal(encodePunycode('💩', true), 'ls8h');
 	});
 	test('rejects invalid input', () => {
 		assert.throws(() => encodePunycode([-1]), RangeError);
@@ -56,12 +72,21 @@ describe('encodePunycode', () => {
 
 describe('decodePunycode', () => {
 	test('basics', () => {
-		assert.deepEqual(decodePunycode('ls8h'), [0x1f4a9]);
-		assert.deepEqual(decodePunycode('LS8H'), [0x1f4a9]);
-		assert.deepEqual(decodePunycode(new Uint8Array([0x6c, 0x73, 0x38, 0x68])), [0x1f4a9]);
-		assert.deepEqual(decodePunycode('abc-'), cpsOf('abc'));
-		assert.deepEqual(decodePunycode(''), []);
-		assert.deepEqual(decodePunycode('-'), []);
+		assert.equal(decodePunycode('ls8h'), '💩');
+		assert.equal(decodePunycode('LS8H'), '💩');
+		assert.equal(decodePunycode(new Uint8Array([0x6c, 0x73, 0x38, 0x68])), '💩');
+		assert.equal(decodePunycode('abc-'), 'abc');
+		assert.equal(decodePunycode(''), '');
+		assert.equal(decodePunycode('-'), '');
+	});
+	test('rejects surrogates', () => {
+		assert.throws(() => decodePunycode('8c9by4f'), /surrogate: U\+D83D/);
+		assert.throws(() => decodePunycode('8c9b'), RangeError);
+	});
+	test('code points', () => {
+		assert.deepEqual(decodePunycodeCodePoints('ls8h'), [0x1f4a9]);
+		assert.deepEqual(decodePunycodeCodePoints('8c9by4f'), [0xd83d, 0xdca9]);
+		assert.deepEqual(decodePunycodeCodePoints('abc-'), cpsOf('abc'));
 	});
 	test('rejects non-ASCII', () => {
 		assert.throws(() => decodePunycode('ñ'), RangeError);
@@ -82,8 +107,8 @@ describe('decodePunycode', () => {
 	});
 	// v1 returned [NaN] for the second case
 	test('rejects overflow (RFC 3492 §6.4)', () => {
-		assert.throws(() => decodePunycode(`${'9'.repeat(20)}a`), /overflow/);
-		assert.throws(() => decodePunycode(`${'9'.repeat(400)}a`), /overflow/);
+		assert.throws(() => decodePunycodeCodePoints(`${'9'.repeat(20)}a`), /overflow/);
+		assert.throws(() => decodePunycodeCodePoints(`${'9'.repeat(400)}a`), /overflow/);
 	});
 });
 
@@ -99,30 +124,58 @@ describe('encodeLabel', () => {
 		assert.equal(encodeLabel([0x1f4a9]), 'xn--ls8h');
 		assert.equal(encodeLabel('mañana'), 'xn--maana-pta');
 	});
+	test('rejects surrogates by default', () => {
+		const sliced = '💩'.slice(0, 1);
+		assert.throws(() => encodeLabel(sliced), /surrogate: U\+D83D/);
+		assert.throws(() => encodeLabel([0xdca9]), /surrogate: U\+DCA9/);
+	});
+	test('allowSurrogates', () => {
+		assert.equal(encodeLabel('💩'.slice(0, 1), true), 'xn--8c9b');
+		assert.equal(encodeLabel([0xd83d, 0xdca9], true), 'xn--8c9by4f');
+		assert.equal(encodeLabel('💩', true), 'xn--ls8h');
+		assert.equal(encodeLabel('abc', true), 'abc');
+	});
 });
 
 describe('decodeLabel', () => {
 	test('decodes the ACE prefix in any case', () => {
-		assert.deepEqual(decodeLabel('xn--ls8h'), [0x1f4a9]);
-		assert.deepEqual(decodeLabel('XN--LS8H'), [0x1f4a9]);
-		assert.deepEqual(decodeLabel('Xn--ls8h'), [0x1f4a9]);
-		assert.deepEqual(decodeLabel(new TextEncoder().encode('xn--ls8h')), [0x1f4a9]);
-		assert.deepEqual(decodeLabel('xn--'), []);
+		assert.equal(decodeLabel('xn--ls8h'), '💩');
+		assert.equal(decodeLabel('XN--LS8H'), '💩');
+		assert.equal(decodeLabel('Xn--ls8h'), '💩');
+		assert.equal(decodeLabel(new TextEncoder().encode('xn--ls8h')), '💩');
+		assert.equal(decodeLabel('xn--'), '');
 	});
-	test('unprefixed input is returned as code points', () => {
-		assert.deepEqual(decodeLabel('abc'), [0x61, 0x62, 0x63]);
-		assert.deepEqual(decodeLabel('ls8h'), cpsOf('ls8h'));
-		assert.deepEqual(decodeLabel('xn-'), cpsOf('xn-'));
+	test('unprefixed input is returned as-is', () => {
+		assert.equal(decodeLabel('abc'), 'abc');
+		assert.equal(decodeLabel('ls8h'), 'ls8h');
+		assert.equal(decodeLabel('xn-'), 'xn-');
+		assert.equal(decodeLabel([0x61, 0x62, 0x63]), 'abc');
+	});
+	test('rejects non-ASCII', () => {
+		assert.throws(() => decodeLabel('ñ'), RangeError);
+		assert.throws(() => decodeLabel('💩'), RangeError);
+	});
+	test('rejects surrogates', () => {
+		assert.throws(() => decodeLabel('xn--8c9by4f'), /surrogate/);
+		assert.throws(() => decodeLabel('xn--8c9b'), /surrogate/);
+	});
+});
+
+describe('decodeLabelCodePoints', () => {
+	test('basics', () => {
+		assert.deepEqual(decodeLabelCodePoints('xn--ls8h'), [0x1f4a9]);
+		assert.deepEqual(decodeLabelCodePoints('abc'), [0x61, 0x62, 0x63]);
+		assert.deepEqual(decodeLabelCodePoints('xn--'), []);
 	});
 	test('always returns a new array', () => {
 		const input = [0x61, 0x62, 0x63];
-		const output = decodeLabel(input);
+		const output = decodeLabelCodePoints(input);
 		assert.deepEqual(output, input);
 		assert.notEqual(output, input);
 	});
-	test('surrogate encodings decode to the same string', () => {
-		const a = decodeLabel(encodeLabel('💩'));
-		const b = decodeLabel(encodeLabel([0xd83d, 0xdca9]));
+	test('surrogate encodings collapse to the same string', () => {
+		const a = decodeLabelCodePoints(encodeLabel('💩'));
+		const b = decodeLabelCodePoints(encodeLabel([0xd83d, 0xdca9], true));
 		assert.notDeepEqual(a, b);
 		assert.equal(String.fromCodePoint(...a), String.fromCodePoint(...b));
 		assert.equal(a.some(isSurrogate), false);

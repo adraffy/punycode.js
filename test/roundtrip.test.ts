@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeLabel, decodePunycode, encodeLabel, encodePunycode, isSurrogate } from '../src/index.ts';
+import {
+	decodeLabel,
+	decodeLabelCodePoints,
+	decodePunycode,
+	decodePunycodeCodePoints,
+	encodeLabel,
+	encodePunycode,
+	isSurrogate,
+} from '../src/index.ts';
 
 const MAX_CODE_POINT = 0x10ffff;
 
+// cps never contains surrogates
 function check(cps: number[]) {
+	const s = String.fromCodePoint(...cps);
 	const label = encodeLabel(cps);
-	assert.equal(encodeLabel(String.fromCodePoint(...cps)), label);
-	assert.deepEqual(decodeLabel(label), cps);
-	assert.deepEqual(decodePunycode(encodePunycode(cps)), cps);
+	assert.equal(encodeLabel(s), label);
+	assert.equal(decodeLabel(label), s);
+	assert.deepEqual(decodeLabelCodePoints(label), cps);
+	assert.equal(decodePunycode(encodePunycode(s)), s);
 }
 
 function randomCodePoint(): number {
@@ -37,8 +48,8 @@ for (const [name, fn] of [
 	test(`exhaustive ${name}`, () => {
 		for (let cp = 0; cp <= MAX_CODE_POINT; cp++) {
 			const cps = fn(cp);
-			assert.deepEqual(decodeLabel(encodeLabel(cps)), cps);
-			assert.deepEqual(decodePunycode(encodePunycode(cps)), cps);
+			assert.deepEqual(decodeLabelCodePoints(encodeLabel(cps, true)), cps);
+			assert.deepEqual(decodePunycodeCodePoints(encodePunycode(cps, true)), cps);
 		}
 	});
 }
